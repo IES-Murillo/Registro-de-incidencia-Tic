@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservas TIC</title>
+  <?!= include('Estilos'); ?>
+</head>
+<body>
+
+<!-- ═══════════════════════ HEADER ═══════════════════════ -->
+<header class="app-header">
+  <div class="header-brand">
+    <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+      <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+    </svg>
+    <span class="brand-name">Reservas TIC</span>
+    <span class="brand-sub" id="brandIES">IES Murillo</span>
+  </div>
+
+  <nav class="header-nav" id="mainNav">
+    <button class="nav-btn active" data-view="calendario">Calendario</button>
+    <button class="nav-btn" data-view="mis-reservas">Mis reservas</button>
+    <button class="nav-btn admin-only hidden" data-view="admin">Admin</button>
+  </nav>
+
+  <div class="header-user">
+    <div class="user-avatar" id="userAvatar">?</div>
+    <span class="user-name" id="userName">Cargando…</span>
+  </div>
+</header>
+
+<!-- ═══════════════════════ MAIN ════════════════════════ -->
+<main class="app-main">
+
+  <!-- ── VISTA CALENDARIO ── -->
+  <div id="view-calendario" class="view active">
+    <div class="cal-toolbar">
+      <div class="cal-toolbar-left">
+        <button class="btn-icon" id="btnPrev" title="Anterior">&#8249;</button>
+        <h2 class="cal-period-label" id="calPeriodLabel"></h2>
+        <button class="btn-icon" id="btnNext" title="Siguiente">&#8250;</button>
+        <button class="btn-chip" id="btnToday">Hoy</button>
+      </div>
+      <div class="cal-toolbar-right">
+        <div class="view-tabs">
+          <button class="vtab active" data-cal="dia">Día</button>
+          <button class="vtab" data-cal="semana">Semana</button>
+        </div>
+        <select class="filter-sel" id="espacioFilterSel">
+          <option value="">Todos los espacios</option>
+        </select>
+        <button class="btn-primary btn-sm" id="btnNuevaReserva">+ Reservar</button>
+      </div>
+    </div>
+
+    <div class="cal-wrap" id="calWrap">
+      <div class="loader-box" id="calLoader">
+        <div class="spinner"></div><span>Cargando…</span>
+      </div>
+      <div id="calGrid" class="hidden"></div>
+    </div>
+  </div>
+
+  <!-- ── VISTA MIS RESERVAS ── -->
+  <div id="view-mis-reservas" class="view hidden">
+    <div class="view-head">
+      <h2>Mis reservas</h2>
+      <button class="btn-primary" id="btnNuevaReserva2">+ Nueva reserva</button>
+    </div>
+    <div id="misReservasList" class="reservas-list">
+      <div class="loader-box"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <!-- ── VISTA ADMIN ── -->
+  <div id="view-admin" class="view hidden">
+    <div class="admin-tabs" id="adminTabs">
+      <button class="atab active" data-tab="pendientes">
+        Pendientes <span class="badge" id="badgePendientes">0</span>
+      </button>
+      <button class="atab" data-tab="todas">Todas</button>
+      <button class="atab" data-tab="espacios">Espacios</button>
+      <button class="atab" data-tab="periodos">Períodos</button>
+      <button class="atab" data-tab="config">Configuración</button>
+    </div>
+
+    <!-- Pendientes -->
+    <div id="tab-pendientes" class="atab-content active">
+      <div id="pendientesList" class="reservas-list"></div>
+    </div>
+
+    <!-- Todas -->
+    <div id="tab-todas" class="atab-content hidden">
+      <div class="filter-bar">
+        <select id="filtroEstado">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="aprobada">Aprobada</option>
+          <option value="rechazada">Rechazada</option>
+          <option value="cancelada">Cancelada</option>
+        </select>
+        <select id="filtroEspacio"><option value="">Todos los espacios</option></select>
+        <button class="btn-secondary btn-sm" id="btnAplicarFiltro">Filtrar</button>
+      </div>
+      <div id="todasList" class="reservas-list"></div>
+    </div>
+
+    <!-- Espacios -->
+    <div id="tab-espacios" class="atab-content hidden">
+      <div class="view-head">
+        <h3>Gestión de espacios</h3>
+        <button class="btn-primary btn-sm" id="btnNuevoEspacio">+ Nuevo</button>
+      </div>
+      <div id="espaciosList"></div>
+    </div>
+
+    <!-- Períodos -->
+    <div id="tab-periodos" class="atab-content hidden">
+      <h3>Períodos lectivos</h3>
+      <p class="hint">Edita los horarios y marca con el tick los períodos reservables. El recreo NO debe estar activo.</p>
+      <div id="periodosEditor"></div>
+      <button class="btn-primary mt-16" id="btnGuardarPeriodos">Guardar períodos</button>
+    </div>
+
+    <!-- Configuración -->
+    <div id="tab-config" class="atab-content hidden">
+      <h3>Configuración del sistema</h3>
+      <div class="config-form">
+        <div class="form-group">
+          <label>Email del coordinador TIC (recibirá notificaciones)</label>
+          <input type="email" id="cfgAdminEmail" placeholder="coordinador@ies.es">
+        </div>
+        <div class="form-group">
+          <label>Curso académico</label>
+          <input type="text" id="cfgCurso" placeholder="2025-2026">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Inicio de curso</label>
+            <input type="date" id="cfgFechaInicio">
+          </div>
+          <div class="form-group">
+            <label>Fin de curso</label>
+            <input type="date" id="cfgFechaFin">
+          </div>
+        </div>
+        <button class="btn-primary" id="btnGuardarConfig">Guardar configuración</button>
+      </div>
+
+      <hr class="divider">
+
+      <h4>Administradores</h4>
+      <div id="adminsList"></div>
+      <div class="form-row mt-16">
+        <input type="email" id="newAdminEmail" placeholder="email@ies.es" class="input-sm">
+        <input type="text"  id="newAdminNombre" placeholder="Nombre" class="input-sm">
+        <button class="btn-primary btn-sm" id="btnAgregarAdmin">Agregar</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ═════════════════ MODAL RESERVA ═════════════════ -->
+<div id="modalReserva" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="modalTitle">Nueva reserva</h3>
+      <button class="modal-close" id="modalClose" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="reservaForm" novalidate>
+
+        <div class="form-group">
+          <label>Espacio <span class="req">*</span></label>
+          <select id="fEspacio" required></select>
+          <span class="espacio-hint" id="espacioAprobHint" style="display:none"></span>
+        </div>
+
+        <div class="form-group">
+          <label>Título / Motivo <span class="req">*</span></label>
+          <input type="text" id="fTitulo" placeholder="Ej: Clase de informática 1ºA" required maxlength="100">
+        </div>
+
+        <div class="form-group">
+          <label>Descripción</label>
+          <textarea id="fDescripcion" rows="2" placeholder="Información adicional (opcional)" maxlength="500"></textarea>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Fecha <span class="req">*</span></label>
+            <input type="date" id="fFecha" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Período inicio <span class="req">*</span></label>
+            <select id="fPeriodoInicio" required></select>
+          </div>
+          <div class="form-group">
+            <label>Período fin <span class="req">*</span></label>
+            <select id="fPeriodoFin" required></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="check-label">
+            <input type="checkbox" id="fRecurrente">
+            <span>Reserva recurrente (mismo día de la semana, cada semana)</span>
+          </label>
+        </div>
+
+        <div id="recurrenteSection" class="recurrente-section hidden">
+          <div class="info-box warn">
+            <strong>Requiere aprobación.</strong> Las reservas recurrentes deben ser aprobadas por el coordinador TIC.
+          </div>
+          <div class="form-group">
+            <label>Repetir hasta</label>
+            <input type="date" id="fFechaFinRec">
+            <span class="hint-sm">Por defecto: fin del curso académico</span>
+          </div>
+        </div>
+
+        <div id="multiPeriodoWarn" class="info-box warn hidden">
+          <strong>Requiere aprobación.</strong> Las reservas de más de un período requieren aprobación del coordinador TIC.
+        </div>
+
+        <div id="espacioAprobWarn" class="info-box warn hidden">
+          <strong>Requiere aprobación.</strong> Este espacio requiere aprobación del coordinador TIC para cualquier reserva.
+        </div>
+
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" id="btnCancelarModal">Cancelar</button>
+      <button class="btn-primary"   id="btnConfirmarReserva">Confirmar reserva</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════════ MODAL RECHAZO ═════════════════ -->
+<div id="modalRechazo" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-box modal-sm">
+    <div class="modal-header">
+      <h3>Rechazar reserva</h3>
+      <button class="modal-close" onclick="App.closeRechazoModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Motivo del rechazo <span class="req">*</span></label>
+        <textarea id="motivoRechazo" rows="3" placeholder="Indica el motivo…"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="App.closeRechazoModal()">Cancelar</button>
+      <button class="btn-danger" id="btnConfirmarRechazo">Rechazar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toastContainer"></div>
+
+<?!= include('Aplicacion'); ?>
+</body>
+</html>
