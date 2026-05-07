@@ -379,6 +379,58 @@ h4 { font-size: .95rem; margin-bottom: 8px; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--gray-600); }
 .empty-state p { margin-top: 8px; font-size: .9rem; }
 
+/* ── Festivos ─────────────────────────────────────────── */
+.festivo-col {
+  background: repeating-linear-gradient(
+    -45deg, #f8f9fa, #f8f9fa 4px, #f1f3f4 4px, #f1f3f4 8px
+  ) !important;
+  opacity: .7;
+  pointer-events: none;
+}
+.festivo-col .cal-cell { cursor: default !important; }
+.festivo-banner {
+  background: #fef7e0; color: #7c5700; border: 1px solid #f9ab00;
+  border-radius: var(--radius); padding: 8px 14px;
+  font-size: .88rem; margin-bottom: 8px; display: flex;
+  align-items: center; gap: 8px;
+}
+.festivo-banner::before { content: '🎉'; font-size: 1rem; }
+.festivo-day-label {
+  position: absolute; bottom: 3px; left: 0; right: 0;
+  text-align: center; font-size: .68rem; color: #7c5700;
+  font-weight: 600; pointer-events: none; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; padding: 0 3px;
+}
+.festivo-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; background: #fff; border: 1px solid var(--gray-200);
+  border-radius: var(--radius); margin-bottom: 6px;
+}
+.festivo-row .festivo-date { font-weight: 600; color: var(--primary); min-width: 100px; }
+.festivo-row .festivo-desc { flex: 1; padding: 0 12px; font-size: .9rem; }
+.festivo-tipo { font-size: .78rem; color: var(--gray-600); text-transform: uppercase; }
+
+/* ── Profesores list ──────────────────────────────────── */
+.profe-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 12px; background: #fff;
+  border: 1px solid var(--gray-200); border-radius: var(--radius);
+  margin-bottom: 6px;
+}
+.profe-row .profe-email { font-weight: 500; flex: 1; font-size: .92rem; }
+.profe-row .profe-nombre { color: var(--gray-600); font-size: .88rem; min-width: 140px; }
+.profe-inactive { opacity: .55; }
+.toggle-btn {
+  padding: 3px 10px; border-radius: 12px; border: 1px solid var(--gray-400);
+  background: #fff; color: var(--gray-700); cursor: pointer; font-size: .8rem;
+}
+.toggle-btn.active-on { border-color: var(--green); color: var(--green); }
+
+/* ── Calendar estado ──────────────────────────────────── */
+.cal-ok  { background: #e6f4ea; color: #137333; border-color: #34a853; }
+.cal-err { background: #fce8e6; color: #a50e0e; border-color: #d93025; }
+.mt-8 { margin-top: 8px; }
+
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 640px) {
   .brand-sub, .user-name { display: none; }

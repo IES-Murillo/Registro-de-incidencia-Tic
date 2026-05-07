@@ -9,6 +9,7 @@ const App = {
   espacios: [],
   periodos: [],
   config:   {},
+  festivos: [],   // [{fecha, descripcion, tipo}]
 
   cal: {
     view:      'dia',      // 'dia' | 'semana'
@@ -22,6 +23,13 @@ const App = {
     pendientesCount: 0
   }
 };
+
+function isFestivo(fecha) {
+  return App.festivos.some(f => f.fecha === fecha);
+}
+function getFestivoInfo(fecha) {
+  return App.festivos.find(f => f.fecha === fecha) || null;
+}
 
 // ═══════════════════════════════════════════════════════════
 // Llamadas al servidor
@@ -95,17 +103,19 @@ function isWeekend(d) { const dw = d.getDay(); return dw === 0 || dw === 6; }
 // ═══════════════════════════════════════════════════════════
 async function init() {
   try {
-    const [user, espacios, periodos, config] = await Promise.all([
+    const [user, espacios, periodos, config, festivos] = await Promise.all([
       gsr('getCurrentUser'),
       gsr('getEspacios'),
       gsr('getPeriodos'),
-      gsr('getConfiguracion')
+      gsr('getConfiguracion'),
+      gsr('getFestivos')
     ]);
 
     App.user     = user;
     App.espacios = espacios;
     App.periodos = periodos;
     App.config   = config;
+    App.festivos = festivos || [];
 
     // Actualizar UI de usuario
     document.getElementById('userName').textContent   = user.nombre;
@@ -244,6 +254,15 @@ function _setupEvents() {
   // Admin: nuevo espacio
   document.getElementById('btnNuevoEspacio').addEventListener('click', () => mostrarFormEspacio(null));
 
+  // Admin: profesores
+  document.getElementById('btnAgregarProfesor').addEventListener('click', agregarProfesor);
+
+  // Admin: festivos
+  document.getElementById('btnAgregarFestivo').addEventListener('click', agregarFestivo);
+
+  // Admin: Google Calendar
+  document.getElementById('btnCrearCalendario').addEventListener('click', crearCalendario);
+
   // Modal rechazo: confirmar
   document.getElementById('btnConfirmarRechazo').addEventListener('click', confirmarRechazo);
 
@@ -305,13 +324,14 @@ async function renderDayView() {
 
   document.getElementById('calPeriodLabel').textContent = labelDia(App.cal.date);
 
-  const reservas = await gsr('getReservasPorFecha', fecha);
+  const festivo  = getFestivoInfo(fecha);
+  const reservas = festivo ? [] : await gsr('getReservasPorFecha', fecha);
 
   // Filtrar espacios
   let espacios = App.espacios;
   if (App.cal.espacioId) espacios = espacios.filter(e => e.id === App.cal.espacioId);
 
-  // Índice reservas por espacioId+periodoInicio+periodoFin
+  // Índice reservas por espacioId
   const rMap = {};
   reservas.forEach(r => {
     if (!rMap[r.espacioId]) rMap[r.espacioId] = [];
@@ -321,17 +341,24 @@ async function renderDayView() {
   const periodos = App.periodos;
   const hoy      = fmtDate(new Date());
 
-  // Construir grid CSS: filas=períodos+1, columnas=espacios+1
-  const cols = espacios.length + 1;
   const grid = document.getElementById('calGrid');
   grid.innerHTML = '';
   grid.className = 'cal-grid';
   grid.style.gridTemplateColumns = `100px repeat(${espacios.length}, minmax(120px, 1fr))`;
 
+  // Banner festivo
+  if (festivo) {
+    const banner = document.createElement('div');
+    banner.className = 'festivo-banner';
+    banner.style.gridColumn = `1 / ${espacios.length + 2}`;
+    banner.textContent = festivo.descripcion || 'Día festivo — no lectivo';
+    grid.appendChild(banner);
+  }
+
   // Cabecera
   grid.appendChild(_el('div', 'cal-corner', ''));
   espacios.forEach(e => {
-    const cell = _el('div', 'cal-col-header');
+    const cell = _el('div', 'cal-col-header' + (festivo ? ' festivo-col' : ''));
     cell.innerHTML = `<strong>${e.nombre}</strong>
       <span class="space-type-badge type-${e.tipo}">${_tipoLabel(e.tipo)}</span>
       ${e.planta ? `<small style="color:var(--gray-600)">${e.planta}</small>` : ''}`;
@@ -340,13 +367,16 @@ async function renderDayView() {
 
   // Filas de períodos
   periodos.forEach(p => {
-    // Etiqueta período
     const label = _el('div', 'cal-row-label');
     label.innerHTML = `<strong>${p.nombre}</strong><span class="hora">${p.horaInicio}–${p.horaFin}</span>`;
     grid.appendChild(label);
 
-    // Celdas por espacio
     espacios.forEach(e => {
+      if (festivo) {
+        grid.appendChild(_el('div', 'cal-cell festivo-col', ''));
+        return;
+      }
+
       const reserva = (rMap[e.id] || []).find(r =>
         r.periodoInicio <= p.id && r.periodoFin >= p.id
       );
@@ -355,8 +385,8 @@ async function renderDayView() {
       cell.className = 'cal-cell ' + (reserva ? 'occupied' : 'empty');
 
       if (reserva) {
-        const esMia   = reserva.profesorEmail === App.user.email;
-        const chip    = document.createElement('div');
+        const esMia = reserva.profesorEmail === App.user.email;
+        const chip  = document.createElement('div');
         chip.className = `reserva-chip ${reserva.estado}${esMia ? ' mia' : ''}`;
         chip.innerHTML = `
           <div class="chip-titulo">${_esc(reserva.titulo)}</div>
@@ -367,11 +397,9 @@ async function renderDayView() {
         chip.addEventListener('click', () => mostrarDetalleReserva(reserva));
         cell.appendChild(chip);
 
-        // Ocultar celdas del mismo espacio ocupadas por el mismo bloque
         if (reserva.periodoInicio === p.id && reserva.periodoFin > p.id) {
           cell.style.gridRow = `span ${reserva.periodoFin - reserva.periodoInicio + 1}`;
         } else if (reserva.periodoInicio < p.id) {
-          // Ya renderizado en fila anterior, no renderizar
           cell.style.display = 'none';
         }
       } else {
@@ -440,9 +468,19 @@ async function renderWeekView() {
   cornerEl.innerHTML = `<strong>${espacio.nombre}</strong><span class="space-type-badge type-${espacio.tipo}">${_tipoLabel(espacio.tipo)}</span>`;
   grid.appendChild(cornerEl);
   dias.forEach(d => {
-    const f    = fmtDate(d);
-    const cell = _el('div', 'cal-col-header' + (f === hoy ? ' today-col' : ''));
+    const f         = fmtDate(d);
+    const festivo   = getFestivoInfo(f);
+    const extraCls  = festivo ? ' festivo-col' : (f === hoy ? ' today-col' : '');
+    const cell      = _el('div', 'cal-col-header' + extraCls);
+    cell.style.position = 'relative';
     cell.innerHTML = `<strong>${DIAS_ES[d.getDay()]}</strong><span>${d.getDate()}/${d.getMonth()+1}</span>`;
+    if (festivo) {
+      const lbl = document.createElement('div');
+      lbl.className = 'festivo-day-label';
+      lbl.title = festivo.descripcion || 'Festivo';
+      lbl.textContent = festivo.descripcion || 'Festivo';
+      cell.appendChild(lbl);
+    }
     grid.appendChild(cell);
   });
 
@@ -454,6 +492,11 @@ async function renderWeekView() {
 
     dias.forEach(d => {
       const f       = fmtDate(d);
+      const festivo = getFestivoInfo(f);
+      if (festivo) {
+        grid.appendChild(_el('div', 'cal-cell festivo-col', ''));
+        return;
+      }
       const reserva = (rMap[f] || []).find(r => r.periodoInicio <= p.id && r.periodoFin >= p.id);
       const cell    = document.createElement('div');
       cell.className = 'cal-cell ' + (reserva ? 'occupied' : 'empty');
@@ -481,6 +524,13 @@ async function renderWeekView() {
 // Modal reserva
 // ═══════════════════════════════════════════════════════════
 function openModal(defaults = {}) {
+  // Block if the selected date is a holiday
+  if (defaults.fecha && isFestivo(defaults.fecha)) {
+    const info = getFestivoInfo(defaults.fecha);
+    toast('Día festivo: ' + (info ? info.descripcion : 'no lectivo') + '. No se pueden hacer reservas.', 'warn');
+    return;
+  }
+
   const modal = document.getElementById('modalReserva');
 
   // Resetear formulario
@@ -729,11 +779,13 @@ function _reservaCard(r, mostrarCancelar = false) {
 // Admin
 // ═══════════════════════════════════════════════════════════
 async function loadAdminTab(tab) {
-  if (tab === 'pendientes') await loadPendientes();
-  else if (tab === 'todas') await loadTodasReservas();
-  else if (tab === 'espacios') await loadEspaciosAdmin();
-  else if (tab === 'periodos') await loadPeriodosAdmin();
-  else if (tab === 'config') await loadConfig();
+  if (tab === 'pendientes')  await loadPendientes();
+  else if (tab === 'todas')      await loadTodasReservas();
+  else if (tab === 'espacios')   await loadEspaciosAdmin();
+  else if (tab === 'periodos')   await loadPeriodosAdmin();
+  else if (tab === 'profesores') await loadProfesores();
+  else if (tab === 'festivos')   await loadFestivosAdmin();
+  else if (tab === 'config')     await loadConfig();
 }
 
 // ── Pendientes ─────────────────────────────────────────────
@@ -963,14 +1015,30 @@ async function savePeriodos() {
 // ── Config ─────────────────────────────────────────────────
 async function loadConfig() {
   try {
-    const cfg = await gsr('getConfiguracion');
-    document.getElementById('cfgAdminEmail').value = cfg.adminEmail    || '';
-    document.getElementById('cfgCurso').value      = cfg.cursoAcademico|| '';
-    document.getElementById('cfgFechaInicio').value = cfg.fechaInicioCurso || '';
-    document.getElementById('cfgFechaFin').value   = cfg.fechaFinCurso || '';
+    const [cfg, admins, calEstado] = await Promise.all([
+      gsr('getConfiguracion'),
+      gsr('getAdministradores'),
+      gsr('getEstadoCalendario')
+    ]);
 
-    const admins = await gsr('getAdministradores');
-    const lista  = document.getElementById('adminsList');
+    document.getElementById('cfgAdminEmail').value  = cfg.adminEmail       || '';
+    document.getElementById('cfgCurso').value       = cfg.cursoAcademico   || '';
+    document.getElementById('cfgFechaInicio').value = cfg.fechaInicioCurso || '';
+    document.getElementById('cfgFechaFin').value    = cfg.fechaFinCurso    || '';
+
+    const calBox = document.getElementById('calEstado');
+    calBox.style.display = 'block';
+    if (calEstado.configurado) {
+      calBox.className = 'info-box cal-ok';
+      calBox.textContent = '✅ Calendario vinculado: ' + calEstado.nombre;
+    } else {
+      calBox.className = 'info-box cal-err';
+      calBox.textContent = calEstado.error
+        ? '⚠️ ' + calEstado.error
+        : '❌ Sin calendario. Pulsa el botón para crear uno.';
+    }
+
+    const lista = document.getElementById('adminsList');
     lista.innerHTML = '';
     admins.forEach(a => {
       const row = document.createElement('div');
@@ -980,6 +1048,17 @@ async function loadConfig() {
       lista.appendChild(row);
     });
   } catch(err) { toast(err.message, 'error'); }
+}
+
+async function crearCalendario() {
+  const btn = document.getElementById('btnCrearCalendario');
+  btn.disabled = true; btn.textContent = 'Creando…';
+  try {
+    const res = await gsr('crearCalendarioReservas');
+    toast(res.yaExistia ? 'Calendario ya existente: ' + res.nombre : 'Calendario creado: ' + res.nombre, 'success');
+    loadConfig();
+  } catch(err) { toast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Crear / vincular calendario'; }
 }
 
 async function saveConfig() {
@@ -1015,6 +1094,120 @@ async function eliminarAdmin(email) {
     await gsr('eliminarAdministrador', email);
     toast('Administrador eliminado', 'success');
     loadConfig();
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+// ── Profesores ─────────────────────────────────────────────
+async function loadProfesores() {
+  const container = document.getElementById('profesoresList');
+  container.innerHTML = '<div class="loader-box"><div class="spinner"></div></div>';
+  try {
+    const profesores = await gsr('getProfesores');
+    if (!profesores.length) {
+      container.innerHTML = '<div class="empty-state"><strong>Sin profesores</strong>' +
+        '<p>La lista está vacía: cualquier cuenta del dominio puede acceder.</p></div>';
+      return;
+    }
+    container.innerHTML = '';
+    profesores.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'profe-row' + (p.activo ? '' : ' profe-inactive');
+      row.innerHTML = `
+        <span class="profe-email">${_esc(p.email)}</span>
+        <span class="profe-nombre">${_esc(p.nombre)}</span>
+        <button class="toggle-btn ${p.activo ? 'active-on' : ''}"
+          onclick="toggleProfesor('${_esc(p.email)}', ${!p.activo})">
+          ${p.activo ? 'Activo' : 'Inactivo'}
+        </button>
+        <button class="btn-link" style="color:var(--red)"
+          onclick="eliminarProfesor('${_esc(p.email)}')">Eliminar</button>`;
+      container.appendChild(row);
+    });
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+async function agregarProfesor() {
+  const email  = document.getElementById('newProfEmail').value.trim();
+  const nombre = document.getElementById('newProfNombre').value.trim();
+  if (!email) { toast('Introduce un email', 'warn'); return; }
+  try {
+    await gsr('agregarProfesor', email, nombre || email.split('@')[0]);
+    document.getElementById('newProfEmail').value  = '';
+    document.getElementById('newProfNombre').value = '';
+    toast('Profesor agregado', 'success');
+    loadProfesores();
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+async function eliminarProfesor(email) {
+  if (!confirm(`¿Eliminar a ${email} de la lista de profesores?`)) return;
+  try {
+    await gsr('eliminarProfesor', email);
+    toast('Profesor eliminado', 'success');
+    loadProfesores();
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+async function toggleProfesor(email, activo) {
+  try {
+    await gsr('activarProfesor', email, activo);
+    loadProfesores();
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+// ── Festivos ───────────────────────────────────────────────
+async function loadFestivosAdmin() {
+  const container = document.getElementById('festivosList');
+  container.innerHTML = '<div class="loader-box"><div class="spinner"></div></div>';
+  try {
+    const festivos = await gsr('getFestivosByAdmin');
+    App.festivos = festivos; // keep in sync
+    if (!festivos.length) {
+      container.innerHTML = '<div class="empty-state"><strong>Sin festivos</strong><p>No hay días festivos configurados.</p></div>';
+      return;
+    }
+    container.innerHTML = '';
+    festivos.sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(f => {
+      const row = document.createElement('div');
+      row.className = 'festivo-row';
+      const d = parseDateLocal(f.fecha);
+      const label = `${DIAS_ES[d.getDay()]} ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+      row.innerHTML = `
+        <span class="festivo-date">${label}</span>
+        <span class="festivo-desc">${_esc(f.descripcion)}</span>
+        <span class="festivo-tipo">${_esc(f.tipo)}</span>
+        <button class="btn-link" style="color:var(--red)"
+          onclick="eliminarFestivo('${f.fecha}')">Eliminar</button>`;
+      container.appendChild(row);
+    });
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+async function agregarFestivo() {
+  const fecha = document.getElementById('newFestivoFecha').value;
+  const desc  = document.getElementById('newFestivoDesc').value.trim();
+  const tipo  = document.getElementById('newFestivoTipo').value;
+  if (!fecha) { toast('Selecciona una fecha', 'warn'); return; }
+  try {
+    await gsr('agregarFestivo', fecha, desc, tipo);
+    document.getElementById('newFestivoFecha').value = '';
+    document.getElementById('newFestivoDesc').value  = '';
+    toast('Festivo añadido', 'success');
+    const festivos = await gsr('getFestivos');
+    App.festivos = festivos;
+    loadFestivosAdmin();
+  } catch(err) { toast(err.message, 'error'); }
+}
+
+async function eliminarFestivo(fecha) {
+  if (!confirm(`¿Eliminar el festivo del ${fecha}?`)) return;
+  try {
+    await gsr('eliminarFestivo', fecha);
+    toast('Festivo eliminado', 'success');
+    const festivos = await gsr('getFestivos');
+    App.festivos = festivos;
+    loadFestivosAdmin();
+    renderCalendar();
   } catch(err) { toast(err.message, 'error'); }
 }
 

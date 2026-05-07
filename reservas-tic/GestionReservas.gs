@@ -3,6 +3,26 @@
 // 5:titulo  6:descripcion  7:fecha  8:periodoInicio  9:periodoFin
 // 10:esRecurrente  11:patronRecurrencia(JSON)  12:fechaFinRecurrencia
 // 13:grupoRecurrencia  14:estado  15:comentarioAdmin  16:fechaCreacion
+// 17:googleCalendarEventId
+
+// ── Festivos ───────────────────────────────────────────────
+
+function getFestivos() {
+  const ss    = getSpreadsheet();
+  const sheet = ss.getSheetByName(SHEETS.FESTIVOS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues()
+    .filter(r => r[0])
+    .map(r => ({
+      fecha:       normalizarFecha(r[0]),
+      descripcion: r[1] || '',
+      tipo:        r[2] || 'festivo'
+    }));
+}
+
+function esFestivo(fecha) {
+  return getFestivos().some(f => f.fecha === fecha);
+}
 
 // ── Períodos y configuración ───────────────────────────────
 
@@ -39,23 +59,24 @@ function rowToReserva(r) {
   let patron = null;
   try { patron = r[11] ? JSON.parse(r[11]) : null; } catch(e) {}
   return {
-    id:                  String(r[0]),
-    espacioId:           String(r[1]),
-    espacioNombre:       r[2],
-    profesorEmail:       r[3],
-    profesorNombre:      r[4],
-    titulo:              r[5],
-    descripcion:         r[6],
-    fecha:               normalizarFecha(r[7]),
-    periodoInicio:       Number(r[8]),
-    periodoFin:          Number(r[9]),
-    esRecurrente:        !!r[10],
-    patronRecurrencia:   patron,
-    fechaFinRecurrencia: normalizarFecha(r[12]),
-    grupoRecurrencia:    String(r[13] || ''),
-    estado:              r[14],
-    comentarioAdmin:     r[15] || '',
-    fechaCreacion:       r[16] instanceof Date ? normalizarFecha(r[16]) : String(r[16] || '')
+    id:                    String(r[0]),
+    espacioId:             String(r[1]),
+    espacioNombre:         r[2],
+    profesorEmail:         r[3],
+    profesorNombre:        r[4],
+    titulo:                r[5],
+    descripcion:           r[6],
+    fecha:                 normalizarFecha(r[7]),
+    periodoInicio:         Number(r[8]),
+    periodoFin:            Number(r[9]),
+    esRecurrente:          !!r[10],
+    patronRecurrencia:     patron,
+    fechaFinRecurrencia:   normalizarFecha(r[12]),
+    grupoRecurrencia:      String(r[13] || ''),
+    estado:                r[14],
+    comentarioAdmin:       r[15] || '',
+    fechaCreacion:         r[16] instanceof Date ? normalizarFecha(r[16]) : String(r[16] || ''),
+    googleCalendarEventId: String(r[17] || '')
   };
 }
 
@@ -76,7 +97,7 @@ function todosLosRows() {
   const ss    = getSpreadsheet();
   const sheet = ss.getSheetByName(SHEETS.RESERVAS);
   if (sheet.getLastRow() < 2) return [];
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 17).getValues()
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 18).getValues()
     .filter(r => r[0]);
 }
 
@@ -138,6 +159,11 @@ function crearReserva(data) {
   const espacio = getEspacioById(data.espacioId);
   if (!espacio) throw new Error('Espacio no encontrado');
 
+  // Block holidays
+  if (esFestivo(data.fecha)) {
+    throw new Error('No se pueden hacer reservas en días festivos o no lectivos.');
+  }
+
   const periodoInicio = Number(data.periodoInicio);
   const periodoFin    = Number(data.periodoFin);
   if (periodoFin < periodoInicio) throw new Error('El período fin debe ser ≥ al período inicio');
@@ -153,13 +179,27 @@ function crearReserva(data) {
     );
   }
 
-  const id              = generarId();
+  const id               = generarId();
   const grupoRecurrencia = data.esRecurrente ? id : '';
-  const diaSemana       = new Date(data.fecha + 'T12:00:00').getDay();
-  const patron          = data.esRecurrente ? JSON.stringify({ diasSemana: [diaSemana] }) : '';
+  const diaSemana        = new Date(data.fecha + 'T12:00:00').getDay();
+  const patron           = data.esRecurrente ? JSON.stringify({ diasSemana: [diaSemana] }) : '';
 
   const ss    = getSpreadsheet();
   const sheet = ss.getSheetByName(SHEETS.RESERVAS);
+
+  // Create calendar event immediately only for auto-approved reservations
+  let calEventId = '';
+  if (estado === ESTADOS.APROBADA) {
+    const reservaTemp = {
+      fecha: data.fecha, periodoInicio, periodoFin,
+      titulo: data.titulo, descripcion: data.descripcion || '',
+      profesorNombre: user.nombre,
+      esRecurrente: !!data.esRecurrente,
+      fechaFinRecurrencia: data.fechaFinRecurrencia || ''
+    };
+    try { calEventId = crearEventoGoogleCalendar(reservaTemp, espacio); } catch(e) { Logger.log(e); }
+  }
+
   sheet.appendRow([
     id, data.espacioId, espacio.nombre,
     user.email, user.nombre,
@@ -167,7 +207,7 @@ function crearReserva(data) {
     data.fecha, periodoInicio, periodoFin,
     !!data.esRecurrente, patron, data.fechaFinRecurrencia || '',
     grupoRecurrencia, estado, '',
-    new Date()
+    new Date(), calEventId
   ]);
 
   try { notificarCreacionReserva(user, espacio, data, estado, periodoInicio, periodoFin); } catch(e) { Logger.log(e); }
@@ -258,6 +298,9 @@ function cancelarReserva(id) {
         throw new Error('Solo puedes cancelar tus propias reservas');
       }
       sheet.getRange(i + 1, 15).setValue(ESTADOS.CANCELADA);
+      // Remove calendar event if present
+      const calEventId = String(values[i][17] || '');
+      if (calEventId) try { eliminarEventoCalendario(calEventId); } catch(e) { Logger.log(e); }
       return { success: true };
     }
   }
@@ -277,6 +320,8 @@ function cancelarGrupoRecurrencia(grupoId) {
         throw new Error('Solo puedes cancelar tus propias reservas');
       }
       sheet.getRange(i + 1, 15).setValue(ESTADOS.CANCELADA);
+      const calEventId = String(values[i][17] || '');
+      if (calEventId) try { eliminarEventoCalendario(calEventId); } catch(e) { Logger.log(e); }
       count++;
     }
   }

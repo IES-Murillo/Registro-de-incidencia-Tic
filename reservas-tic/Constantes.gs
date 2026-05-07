@@ -7,7 +7,9 @@ const SHEETS = {
   RESERVAS:        'Reservas',
   PERIODOS:        'Periodos',
   CONFIGURACION:   'Configuracion',
-  ADMINISTRADORES: 'Administradores'
+  ADMINISTRADORES: 'Administradores',
+  FESTIVOS:        'Festivos',
+  PROFESORES:      'Profesores'
 };
 
 const ESTADOS = {

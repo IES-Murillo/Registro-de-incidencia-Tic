@@ -83,6 +83,8 @@
       <button class="atab" data-tab="todas">Todas</button>
       <button class="atab" data-tab="espacios">Espacios</button>
       <button class="atab" data-tab="periodos">Períodos</button>
+      <button class="atab" data-tab="profesores">Profesores</button>
+      <button class="atab" data-tab="festivos">Festivos</button>
       <button class="atab" data-tab="config">Configuración</button>
     </div>
 
@@ -124,6 +126,40 @@
       <button class="btn-primary mt-16" id="btnGuardarPeriodos">Guardar períodos</button>
     </div>
 
+    <!-- Profesores -->
+    <div id="tab-profesores" class="atab-content hidden">
+      <div class="view-head">
+        <h3>Profesores autorizados</h3>
+      </div>
+      <p class="hint">Solo los profesores de esta lista pueden usar la aplicación. Si la lista está vacía, cualquier cuenta del dominio tiene acceso.</p>
+      <div id="profesoresList" class="reservas-list"></div>
+      <div class="form-row mt-16">
+        <input type="email" id="newProfEmail"  placeholder="profe@ies.es"  class="input-sm">
+        <input type="text"  id="newProfNombre" placeholder="Nombre"        class="input-sm">
+        <button class="btn-primary btn-sm" id="btnAgregarProfesor">Agregar</button>
+      </div>
+    </div>
+
+    <!-- Festivos -->
+    <div id="tab-festivos" class="atab-content hidden">
+      <div class="view-head">
+        <h3>Días festivos y no lectivos</h3>
+      </div>
+      <p class="hint">Las reservas en estos días quedan bloqueadas. Se muestran sombreados en el calendario.</p>
+      <div id="festivosList" class="reservas-list"></div>
+      <div class="form-row mt-16">
+        <input type="date"  id="newFestivoFecha" class="input-sm">
+        <input type="text"  id="newFestivoDesc"  placeholder="Descripción (ej: Día del Trabajador)" class="input-sm">
+        <select id="newFestivoTipo" class="input-sm">
+          <option value="festivo">Festivo</option>
+          <option value="nacional">Nacional</option>
+          <option value="autonomico">Autonómico</option>
+          <option value="vacaciones">Vacaciones</option>
+        </select>
+        <button class="btn-primary btn-sm" id="btnAgregarFestivo">Agregar</button>
+      </div>
+    </div>
+
     <!-- Configuración -->
     <div id="tab-config" class="atab-content hidden">
       <h3>Configuración del sistema</h3>
@@ -148,6 +184,13 @@
         </div>
         <button class="btn-primary" id="btnGuardarConfig">Guardar configuración</button>
       </div>
+
+      <hr class="divider">
+
+      <h4>Google Calendar</h4>
+      <p class="hint">Las reservas aprobadas se añaden automáticamente a un calendario compartido de Google.</p>
+      <div id="calEstado" class="info-box" style="display:none"></div>
+      <button class="btn-primary btn-sm mt-8" id="btnCrearCalendario">Crear / vincular calendario</button>
 
       <hr class="divider">
 

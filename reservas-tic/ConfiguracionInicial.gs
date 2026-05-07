@@ -11,6 +11,8 @@ function inicializarSistema() {
   _crearHojaPeriodos(ss);
   _crearHojaReservas(ss);
   _crearHojaAdministradores(ss);
+  _crearHojaFestivos(ss);
+  _crearHojaProfesores(ss);
 
   // Eliminar la hoja por defecto
   const hoja1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
@@ -18,6 +20,7 @@ function inicializarSistema() {
 
   const url = ss.getUrl();
   Logger.log('=== SISTEMA INICIALIZADO ===');
+  Logger.log('SIGUIENTE PASO: Ejecuta crearCalendarioReservas() para crear el calendario compartido.');
   Logger.log('Spreadsheet ID: ' + ss.getId());
   Logger.log('URL: ' + url);
   Logger.log('IMPORTANTE: Configura el email del coordinador TIC en la hoja "Configuracion"');
@@ -105,4 +108,46 @@ function _crearHojaAdministradores(ss) {
   const nombre = email.split('@')[0];
   sheet.getRange(2, 1, 1, 2).setValues([[email, nombre]]);
   _fmtHoja(sheet, '#9c27b0');
+}
+
+function _crearHojaFestivos(ss) {
+  const sheet   = ss.insertSheet(SHEETS.FESTIVOS);
+  const headers = ['fecha', 'descripcion', 'tipo'];
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+
+  // Example holidays for 2025-2026 (Andalucía) — adjust as needed
+  const festivos = [
+    ['2025-10-12', 'Fiesta Nacional de España',      'nacional'],
+    ['2025-11-01', 'Día de Todos los Santos',         'nacional'],
+    ['2025-11-06', 'Día de la Comunidad Autónoma',    'autonomico'],
+    ['2025-12-06', 'Día de la Constitución',          'nacional'],
+    ['2025-12-08', 'Inmaculada Concepción',           'nacional'],
+    ['2025-12-22', 'Inicio vacaciones Navidad',       'vacaciones'],
+    ['2025-12-23', 'Vacaciones Navidad',              'vacaciones'],
+    ['2025-12-24', 'Vacaciones Navidad',              'vacaciones'],
+    ['2025-12-25', 'Navidad',                         'nacional'],
+    ['2025-12-26', 'Vacaciones Navidad',              'vacaciones'],
+    ['2025-12-29', 'Vacaciones Navidad',              'vacaciones'],
+    ['2025-12-30', 'Vacaciones Navidad',              'vacaciones'],
+    ['2025-12-31', 'Vacaciones Navidad',              'vacaciones'],
+    ['2026-01-01', 'Año Nuevo',                       'nacional'],
+    ['2026-01-02', 'Vacaciones Navidad',              'vacaciones'],
+    ['2026-01-05', 'Vacaciones Navidad',              'vacaciones'],
+    ['2026-01-06', 'Reyes Magos',                     'nacional'],
+    ['2026-02-28', 'Día de Andalucía',                'autonomico'],
+    ['2026-04-02', 'Jueves Santo',                    'nacional'],
+    ['2026-04-03', 'Viernes Santo',                   'nacional'],
+    ['2026-04-06', 'Lunes de Pascua',                 'autonomico'],
+    ['2026-05-01', 'Día del Trabajador',              'nacional'],
+  ];
+  sheet.getRange(2, 1, festivos.length, headers.length).setValues(festivos);
+  _fmtHoja(sheet, '#ff6f00');
+}
+
+function _crearHojaProfesores(ss) {
+  const sheet   = ss.insertSheet(SHEETS.PROFESORES);
+  const headers = ['email', 'nombre', 'activo', 'fechaAlta'];
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  _fmtHoja(sheet, '#0097a7');
+  // No initial rows — admin adds teachers via the panel
 }
